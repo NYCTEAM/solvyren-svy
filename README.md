@@ -6,9 +6,9 @@
 
 | I want to | Guide |
 |---|---|
-| Run a Linux observer | [V12 RC2 binary, checksum and restart instructions](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-node-v12-rc2) |
-| Compile and review the updated V12 node | [Source and Linux quickstart](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212) |
-| Develop an independent pool | [SMW/1, client examples and accounting](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212/pool) · [Download preview kits and SHA-256 checksums](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-v12-source-20261212) |
+| Run a Linux observer | [Historical RC2 observer download (prefer R2 source for long catch-up)](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-node-v12-rc2) |
+| Compile and review the updated V12 node | [Source and Linux quickstart](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212-r2) |
+| Develop an independent pool | [SMW/1, client examples and accounting](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212-r2/pool) · [Download preview kits and SHA-256 checksums](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-v12-source-20261212-r2) |
 | Connect miners to the official pool | [Connection guide](docs/pool-listing.md) |
 
 For V12 use the linked release tag. The default branch below preserves older build inputs. The follower verifies finality and cannot serve as a pool authoring backend. Independent block production and payouts still need operator integration and end-to-end testing.
