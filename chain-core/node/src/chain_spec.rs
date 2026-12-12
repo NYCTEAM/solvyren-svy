@@ -23,7 +23,7 @@ pub fn load_svy_live_spec(path: &str) -> Result<ChainSpec, String> {
     #[cfg(all(feature = "svy-boot3-rehearsal", not(feature = "svy-dead-mainnet-drill")))]
     const EXPECTED_SHA256: &str = "06db521bb875435ccafa59631a27838401e917f10246828cf83b1de608734b2b";
     #[cfg(all(feature = "svy-transfer-fee-candidate", not(feature = "svy-boot3-rehearsal")))]
-    const EXPECTED_SHA256: &str = "669568cfc22ef92da64eae6ae15b3116107f9ee58b751cd1cb886ec98291cc16";
+    const EXPECTED_SHA256: &str = "b69f1695e4d3a3d5556e00d4729e2730ecf85ca113e866ecf975cdae262e152d";
     #[cfg(not(feature = "svy-transfer-fee-candidate"))]
     const EXPECTED_SHA256: &str = "6a6f4826f1790cde0f289f324c47db0a0a6e9984829345b55112c953d5c110e7";
     let file = std::fs::File::open(path).map_err(|error| format!("Open pinned Live spec: {error}"))?;

@@ -14,7 +14,11 @@ fn main() {
         .expect("write rehearsal Wasm bindings");
 }
 
-#[cfg(all(feature = "std", feature = "svy-matrix-live"))]
+#[cfg(all(
+    feature = "std",
+    feature = "svy-matrix-live",
+    not(any(feature = "svy-governance-dev", feature = "svy-multisig-mainnet"))
+))]
 fn main() {
     use std::{env, fs, path::PathBuf};
     let artifact = if cfg!(feature = "svy-transfer-fee-candidate") {
@@ -32,6 +36,32 @@ fn main() {
     );
     fs::write(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("wasm_binary.rs"), bindings)
         .expect("write candidate Wasm bindings");
+}
+
+#[cfg(all(
+    not(windows),
+    feature = "std",
+    any(feature = "svy-governance-dev", feature = "svy-multisig-mainnet")
+))]
+fn main() {
+    substrate_wasm_builder::WasmBuilder::build_using_defaults();
+}
+
+#[cfg(all(
+    windows,
+    feature = "std",
+    any(feature = "svy-governance-dev", feature = "svy-multisig-mainnet")
+))]
+fn main() {
+    // The SDK's Wasm optimizer is built and exercised on Linux for this rehearsal.
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(
+        out.join("wasm_binary.rs"),
+        "pub const WASM_BINARY_PATH: Option<&str> = None;\n\
+         pub const WASM_BINARY: Option<&[u8]> = None;\n\
+         pub const WASM_BINARY_BLOATY: Option<&[u8]> = None;\n",
+    )
+    .expect("write governance rehearsal Wasm bindings");
 }
 
 #[cfg(all(windows, feature = "std", not(feature = "svy-matrix-live"), not(feature = "incinerator-rehearsal")))]

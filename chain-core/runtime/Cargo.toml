@@ -24,11 +24,16 @@ frame-system-benchmarking = { optional = true, workspace = true }
 frame-system-rpc-runtime-api.workspace = true
 frame-try-runtime = { optional = true, workspace = true }
 pallet-aura.workspace = true
+pallet-assets = { workspace = true, optional = true }
+pallet-asset-conversion = { workspace = true, optional = true }
+pallet-contracts = { workspace = true, optional = true }
 pallet-balances.workspace = true
 pallet-grandpa.workspace = true
+pallet-multisig = { workspace = true, optional = true }
 pallet-sudo.workspace = true
 pallet-ai-router.workspace = true
 pallet-pow-rewards = { workspace = true, optional = true }
+pallet-upgrade-governance = { workspace = true, optional = true }
 pallet-timestamp.workspace = true
 pallet-transaction-payment.workspace = true
 pallet-transaction-payment-rpc-runtime-api.workspace = true
@@ -64,6 +69,12 @@ sp-keyring = { workspace = true, default-features = true }
 incinerator-rehearsal = []
 native-dead-mainnet-drill = ["svy-transfer-fee-candidate"]
 svy-transfer-fee-candidate = ["svy-matrix-live"]
+svy-governance-dev = ["svy-transfer-fee-candidate", "dep:pallet-upgrade-governance"]
+svy-multisig-mainnet = ["svy-transfer-fee-candidate", "dep:pallet-multisig"]
+svy-vault-mainnet = ["svy-multisig-mainnet"]
+svy-ecosystem-mainnet = ["svy-vault-mainnet", "dep:pallet-assets", "dep:pallet-asset-conversion"]
+svy-program-mainnet = ["svy-ecosystem-mainnet", "dep:pallet-contracts"]
+svy-vault-rehearsal-authority = ["svy-multisig-mainnet"]
 default = ["std", "development-presets"]
 development-presets = ["dep:sp-keyring"]
 # Build the isolated experimental PoW runtime. This deliberately changes the
@@ -85,11 +96,16 @@ std = [
 	"frame-system/std",
 	"frame-try-runtime?/std",
 	"pallet-aura/std",
+	"pallet-assets?/std",
+	"pallet-asset-conversion?/std",
+	"pallet-contracts?/std",
 	"pallet-balances/std",
 	"pallet-grandpa/std",
+	"pallet-multisig?/std",
 	"pallet-sudo/std",
 	"pallet-ai-router/std",
 	"pallet-pow-rewards?/std",
+	"pallet-upgrade-governance?/std",
 	"pallet-timestamp/std",
 	"pallet-transaction-payment-rpc-runtime-api/std",
 	"pallet-transaction-payment/std",
@@ -118,6 +134,9 @@ runtime-benchmarks = [
 	"frame-system-benchmarking/runtime-benchmarks",
 	"frame-system/runtime-benchmarks",
 	"pallet-balances/runtime-benchmarks",
+	"pallet-assets?/runtime-benchmarks",
+	"pallet-asset-conversion?/runtime-benchmarks",
+	"pallet-contracts?/runtime-benchmarks",
 	"pallet-pow-rewards?/runtime-benchmarks",
 	"pallet-grandpa/runtime-benchmarks",
 	"pallet-sudo/runtime-benchmarks",
@@ -132,6 +151,9 @@ try-runtime = [
 	"frame-try-runtime/try-runtime",
 	"pallet-aura/try-runtime",
 	"pallet-balances/try-runtime",
+	"pallet-assets?/try-runtime",
+	"pallet-asset-conversion?/try-runtime",
+	"pallet-contracts?/try-runtime",
 	"pallet-grandpa/try-runtime",
 	"pallet-sudo/try-runtime",
 	"pallet-timestamp/try-runtime",

@@ -47,6 +47,9 @@ mod phase7_release_import_bench;
 mod t1_binding_test;
 mod rpc;
 mod service;
+mod mainnet_warp;
+mod mainnet_warp_registry;
+mod mainnet_work_checkpoint;
 #[cfg(feature = "svy-matrix-live")]
 mod svy_address;
 

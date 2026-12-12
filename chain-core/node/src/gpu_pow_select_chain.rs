@@ -25,6 +25,9 @@ impl PowWorkSelectChain {
         let genesis = backend.blockchain().info().genesis_hash;
         Self {
             backend,
+            #[cfg(feature = "mainnet-release")]
+            algorithm: DynamicDifficultyAlgorithm::new(genesis, client).for_ranking(),
+            #[cfg(not(feature = "mainnet-release"))]
             algorithm: DynamicDifficultyAlgorithm::new(genesis, client),
         }
     }
@@ -69,6 +72,7 @@ impl PowWorkSelectChain {
         leaf: Hash,
         finalized_hash: Hash,
         finalized_number: NumberFor<Block>,
+        checked: &mut std::collections::HashSet<Hash>,
     ) -> Result<Option<(Hash, Header, u128)>, ConsensusError> {
         let leaf_header = self.header(leaf)?;
         if *leaf_header.number() < finalized_number {
@@ -78,7 +82,7 @@ impl PowWorkSelectChain {
         let mut path = Vec::new();
         let mut hash = leaf;
         let mut header = leaf_header.clone();
-        while hash != finalized_hash {
+        while hash != finalized_hash && !checked.contains(&hash) {
             if *header.number() <= finalized_number {
                 return Ok(None);
             }
@@ -97,8 +101,8 @@ impl PowWorkSelectChain {
             header = parent;
         }
 
-        let finalized_is_genesis = *header.number() == 0;
-        let mut parent_aux = self.aux(finalized_hash, finalized_is_genesis)?;
+        let finalized_is_genesis = hash == finalized_hash && *header.number() == 0;
+        let mut parent_aux = self.aux(hash, finalized_is_genesis)?;
         if finalized_is_genesis && (parent_aux.difficulty != 0 || parent_aux.total_difficulty != 0)
         {
             return Err(Self::lookup_error("genesis PoW work must be exactly zero"));
@@ -132,6 +136,8 @@ impl PowWorkSelectChain {
                     "invalid cumulative PoW at {child_hash:?}"
                 )));
             }
+            // Only fully validated prefixes under this import read lock may be reused.
+            checked.insert(*child_hash);
             hash = *child_hash;
             header = child_header.clone();
             parent_aux = child_aux;
@@ -147,12 +153,14 @@ impl PowWorkSelectChain {
             return Err(Self::lookup_error("finalized hash/number mismatch"));
         }
         let mut ranked = Vec::new();
+        // Never cache across changes to the database or finality.
+        let mut checked = std::collections::HashSet::new();
         for leaf in blockchain
             .leaves()
             .map_err(|e| Self::lookup_error(e.to_string()))?
         {
             if let Some(candidate) =
-                self.validate_leaf(leaf, info.finalized_hash, info.finalized_number)?
+                self.validate_leaf(leaf, info.finalized_hash, info.finalized_number, &mut checked)?
             {
                 ranked.push(candidate);
             }

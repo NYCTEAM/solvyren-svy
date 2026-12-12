@@ -1,6 +1,7 @@
 [workspace]
+exclude = ["crypto"]
 resolver = "2"
-members = ["miner-client", "chain-core/pallets/pallet-ai-router", "chain-core/pallets/pallet-pow-rewards", "chain-core/node", "chain-core/runtime", "chain-core/emission-plan", "chain-core/pallets/pallet-ai-reserve"]
+members = ["miner-client", "chain-core/pallets/pallet-ai-router", "chain-core/pallets/pallet-pow-rewards", "chain-core/node", "chain-core/runtime", "chain-core/emission-plan", "chain-core/pallets/pallet-ai-reserve", "chain-core/pallets/pallet-upgrade-governance"]
 default-members = ["miner-client", "chain-core/pallets/pallet-ai-router"]
 
 [workspace.package]
@@ -15,6 +16,7 @@ async-trait = "0.1.88"
 eagle-runtime = { path = "chain-core/runtime", default-features = false }
 pallet-ai-router = { path = "chain-core/pallets/pallet-ai-router", default-features = false }
 pallet-pow-rewards = { path = "chain-core/pallets/pallet-pow-rewards", default-features = false }
+pallet-upgrade-governance = { path = "chain-core/pallets/pallet-upgrade-governance", default-features = false }
 clap = { version = "4.5.13" }
 codec = { version = "3.7.5", default-features = false, package = "parity-scale-codec" }
 frame-benchmarking = { default-features = false, version = "=43.0.1" }
@@ -29,8 +31,12 @@ frame-try-runtime = { default-features = false, version = "=0.49.0" }
 futures = { version = "0.3.31" }
 jsonrpsee = { version = "0.24.3" }
 pallet-aura = { default-features = false, version = "=42.0.0" }
+pallet-assets = { default-features = false, version = "=46.0.0" }
+pallet-asset-conversion = { default-features = false, version = "=25.0.0" }
+pallet-contracts = { default-features = false, version = "=43.0.0" }
 pallet-balances = { default-features = false, version = "=44.0.0" }
 pallet-grandpa = { default-features = false, version = "=43.0.0" }
+pallet-multisig = { default-features = false, version = "=43.0.0" }
 pallet-sudo = { default-features = false, version = "=43.0.0" }
 pallet-timestamp = { default-features = false, version = "=42.0.0" }
 pallet-transaction-payment = { default-features = false, version = "=43.0.0" }
@@ -89,6 +95,8 @@ lto = "thin"
 codegen-units = 1
 
 [patch.crates-io]
+sc-network-sync = { path = "chain-core/vendor/sc-network-sync-v12" }
+sc-consensus-grandpa = { path = "chain-core/vendor/sc-consensus-grandpa-v12" }
 # The upstream 0.52.0 mining handle validates one proposal and can then take a
 # newer proposal. This isolated copy adds version-bound atomic submission so a
 # stale GPU result cannot consume or import the replacement build.

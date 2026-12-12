@@ -65,20 +65,12 @@ impl WorkAlgorithm {
 }
 
 const POW_ENGINE_ID: [u8; 4] = *b"pow_";
-const POW_SEALED_DIGEST_ITEMS: usize = eagle_runtime::POW_UNSEALED_DIGEST_ITEMS + 1;
-
 fn validate_sealed_pow_digest(logs: &[DigestItem]) -> Result<(), String> {
-    if logs.len() != POW_SEALED_DIGEST_ITEMS {
-        return Err("gpu-pow-v2 requires exactly one beneficiary and one final seal".into());
-    }
-    match &logs[0] {
-        DigestItem::PreRuntime(id, bytes) if *id == POW_ENGINE_ID => {
-            eagle_runtime::PowBeneficiaryV1::decode_payload(bytes).map_err(str::to_owned)?;
+    match logs.split_last() {
+        Some((DigestItem::Seal(id, _), unsealed)) if *id == POW_ENGINE_ID => {
+            eagle_runtime::pow_beneficiary_from_logs(unsealed).map_err(str::to_owned)?;
+            Ok(())
         }
-        _ => return Err("gpu-pow-v2 requires the beneficiary as the only pre-seal digest".into()),
-    }
-    match &logs[1] {
-        DigestItem::Seal(id, _) if *id == POW_ENGINE_ID => Ok(()),
         _ => Err("gpu-pow-v2 requires one final PoW seal".into()),
     }
 }
@@ -176,12 +168,18 @@ pub(crate) trait DifficultyChain: Send + Sync {
 
 impl DifficultyChain for crate::service::FullClient {
     fn pow_header(&self, hash: H256) -> Result<eagle_runtime::Header, Error<Block>> {
+        if let Some((header, _)) = crate::mainnet_warp::recent(self, hash)? {
+            return Ok(header);
+        }
         self.header(hash)
             .map_err(Error::Client)?
             .ok_or_else(|| Error::Other(format!("missing PoW header {hash:?}")))
     }
 
     fn pow_timestamp(&self, hash: H256) -> Result<u64, Error<Block>> {
+        if let Some((_, timestamp)) = crate::mainnet_warp::recent(self, hash)? {
+            return Ok(timestamp);
+        }
         self.runtime_api()
             .timestamp(hash)
             .map_err(|error| Error::Runtime(format!("timestamp API at {hash:?}: {error}")))
@@ -231,6 +229,9 @@ pub(crate) struct DynamicDifficultyAlgorithm<C = crate::service::FullClient> {
     genesis: H256,
     client: Arc<C>,
     work_algorithm: WorkAlgorithm,
+    // One client and one genesis. Cache only successful, immutable, hash-addressed
+    // timestamps for ranking. Import/verification instances always read fresh.
+    rank_times: Option<Arc<std::sync::Mutex<std::collections::HashMap<H256,u64>>>>,
 }
 
 impl<C> Clone for DynamicDifficultyAlgorithm<C> {
@@ -238,14 +239,14 @@ impl<C> Clone for DynamicDifficultyAlgorithm<C> {
         Self {
             genesis: self.genesis,
             client: self.client.clone(),
-            work_algorithm: self.work_algorithm,
+            work_algorithm: self.work_algorithm, rank_times: self.rank_times.clone(),
         }
     }
 }
 
 impl<C> DynamicDifficultyAlgorithm<C> {
     pub(crate) fn new(genesis: H256, client: Arc<C>) -> Self {
-        Self { genesis, client, work_algorithm: WorkAlgorithm::V2 }
+        Self { genesis, client, work_algorithm: WorkAlgorithm::V2, rank_times: None }
     }
 
     pub(crate) fn with_work_algorithm(mut self, work_algorithm: WorkAlgorithm) -> Self {
@@ -255,6 +256,23 @@ impl<C> DynamicDifficultyAlgorithm<C> {
 }
 
 impl<C: DifficultyChain> DynamicDifficultyAlgorithm<C> {
+    #[cfg(feature = "mainnet-release")]
+    pub(crate) fn for_ranking(mut self) -> Self {
+        self.rank_times = Some(Default::default());
+        self
+    }
+
+    fn window_timestamp(&self, hash: H256) -> Result<u64, Error<Block>> {
+        let Some(cache) = &self.rank_times else { return self.client.pow_timestamp(hash) };
+        let lock = || cache.lock().map_err(|_| Error::Other("ranking time cache poisoned".into()));
+        if let Some(t) = lock()?.get(&hash).copied() { return Ok(t); }
+        let t = self.client.pow_timestamp(hash)?;
+        let mut times = lock()?;
+        if times.len() >= 16384 { times.clear(); }
+        times.insert(hash,t);
+        Ok(t)
+    }
+
     fn difficulty_with_activation(
         &self,
         parent: H256,
@@ -322,14 +340,14 @@ impl<C: DifficultyChain> DynamicDifficultyAlgorithm<C> {
         }
 
         // Walk the selected number of consecutive intervals on this branch.
-        let newest_timestamp = self.client.pow_timestamp(parent)?;
+        let newest_timestamp = self.window_timestamp(parent)?;
         let mut later_timestamp = newest_timestamp;
         let mut cursor = parent;
         let mut work = U256::zero();
         for _ in 0..window_blocks {
             let header = self.client.pow_header(cursor)?;
             let ancestor = *header.parent_hash();
-            let earlier_timestamp = self.client.pow_timestamp(ancestor)?;
+            let earlier_timestamp = self.window_timestamp(ancestor)?;
             if earlier_timestamp >= later_timestamp {
                 return Err(Error::Other(
                     "PoW retarget window timestamps must be strictly increasing".into(),
@@ -465,13 +483,22 @@ impl PowAlgorithm<Block> for FixedTargetAlgorithm {
 /// Aura slot semantics that the V2 runtime deliberately removed.
 pub(crate) struct StrictPowVerifier<Algorithm> {
     inner: sc_consensus_pow::PowVerifier<Block, Algorithm>,
+    warp_client: Option<std::sync::Arc<crate::service::FullClient>>,
 }
 
 impl<Algorithm> StrictPowVerifier<Algorithm> {
     pub(crate) fn new(algorithm: Algorithm) -> Self {
         Self {
             inner: sc_consensus_pow::PowVerifier::new(algorithm),
+            warp_client: None,
         }
+    }
+}
+
+impl<Algorithm> StrictPowVerifier<Algorithm> {
+    pub(crate) fn with_warp_client(mut self, client: std::sync::Arc<crate::service::FullClient>) -> Self {
+        self.warp_client = Some(client);
+        self
     }
 }
 
@@ -489,6 +516,9 @@ where
         Self: 'async_trait,
     {
         Box::pin(async move {
+            if self.warp_client.as_deref().is_some_and(|client| crate::mainnet_warp::ready(client, &block)) {
+                return Ok(block);
+            }
             if block.with_state()
                 || block.state_action.skip_execution_checks()
                 || !block.post_digests.is_empty()

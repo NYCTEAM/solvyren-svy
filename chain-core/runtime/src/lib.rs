@@ -23,6 +23,9 @@ compile_error!("Incinerator rehearsal only supports the separate development run
 impl incinerator_rehearsal::Config for Runtime {}
 
 extern crate alloc;
+#[cfg(all(feature = "svy-program-mainnet", any(feature = "svy-vault-rehearsal-authority", feature = "svy-governance-dev")))]
+compile_error!("The production Program runtime cannot use rehearsal governance features");
+
 use alloc::vec::Vec;
 use codec::{Decode, DecodeAll, Encode, MaxEncodedLen};
 use scale_info::TypeInfo;
@@ -33,6 +36,7 @@ use sp_runtime::{
 };
 #[cfg(feature = "std")]
 use sp_version::NativeVersion;
+#[cfg(not(any(feature = "svy-governance-dev", feature = "svy-multisig-mainnet")))]
 use sp_version::RuntimeVersion;
 
 pub use frame_system::Call as SystemCall;
@@ -185,7 +189,10 @@ pub const VERSION: RuntimeVersion = RuntimeVersion {
     system_version: 1,
 };
 
-#[cfg(feature = "svy-transfer-fee-candidate")]
+#[cfg(all(
+    feature = "svy-transfer-fee-candidate",
+    not(any(feature = "svy-governance-dev", feature = "svy-multisig-mainnet"))
+))]
 #[sp_version::runtime_version]
 pub const VERSION: RuntimeVersion = RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("solvyren-matrix-runtime"),
@@ -197,6 +204,24 @@ pub const VERSION: RuntimeVersion = RuntimeVersion {
     transaction_version: 1,
     system_version: 1,
 };
+
+#[cfg(feature = "svy-governance-dev")]
+mod upgrade_governance;
+#[cfg(feature = "svy-governance-dev")]
+pub use upgrade_governance::VERSION;
+
+#[cfg(feature = "svy-multisig-mainnet")]
+mod official_upgrade;
+#[cfg(feature = "svy-multisig-mainnet")]
+mod team_lock;
+#[cfg(feature = "svy-vault-mainnet")]
+mod team_vault;
+#[cfg(feature = "svy-ecosystem-mainnet")]
+mod ecosystem;
+#[cfg(feature = "svy-program-mainnet")]
+mod programs;
+#[cfg(feature = "svy-multisig-mainnet")]
+pub use official_upgrade::VERSION;
 
 mod block_times {
     /// This determines the average expected block time that we are targeting. Blocks will be
@@ -284,26 +309,26 @@ impl PowBeneficiaryV1 {
 }
 
 pub const POW_ENGINE_ID: [u8; 4] = *b"pow_";
-/// The isolated reward runtime accepts exactly one unsealed digest item: the
-/// versioned PoW beneficiary claim. Keeping this shape fixed gives the reward
-/// hook a finite digest parsing bound; sealed headers add one final PoW seal at
-/// the node boundary.
-pub const POW_UNSEALED_DIGEST_ITEMS: usize = 1;
-
 /// Extract exactly one versioned beneficiary claim from an unsealed PoW
 /// header. This parser is shared by node verification and future runtime
 /// reward logic so they cannot disagree on payload framing.
 pub fn pow_beneficiary_from_digest(
     digest: &generic::Digest,
 ) -> Result<PowBeneficiaryV1, &'static str> {
-    if digest.logs.len() != POW_UNSEALED_DIGEST_ITEMS {
-        return Err("unsealed PoW header must contain exactly one digest item");
-    }
-    match &digest.logs[0] {
-        DigestItem::PreRuntime(id, bytes) if *id == POW_ENGINE_ID => {
+    pow_beneficiary_from_logs(&digest.logs)
+}
+
+/// FRAME appends one marker when set_code updates the runtime. Block
+/// execution checks that the header digest matches the one it generates.
+pub fn pow_beneficiary_from_logs(logs: &[DigestItem]) -> Result<PowBeneficiaryV1, &'static str> {
+    match logs {
+        [DigestItem::PreRuntime(id, bytes)]
+        | [DigestItem::PreRuntime(id, bytes), DigestItem::RuntimeEnvironmentUpdated]
+            if *id == POW_ENGINE_ID =>
+        {
             PowBeneficiaryV1::decode_payload(bytes)
         }
-        _ => Err("unsealed PoW header must contain only the beneficiary digest"),
+        _ => Err("unsealed PoW header requires a beneficiary and at most one runtime update marker"),
     }
 }
 
@@ -331,6 +356,20 @@ mod pow_beneficiary_tests {
             ],
         };
         assert!(pow_beneficiary_from_digest(&duplicate).is_err());
+
+        let update = generic::Digest {
+            logs: alloc::vec![
+                DigestItem::PreRuntime(POW_ENGINE_ID, payload.clone()),
+                DigestItem::RuntimeEnvironmentUpdated,
+            ],
+        };
+        assert_eq!(pow_beneficiary_from_digest(&update).unwrap().beneficiary, account);
+        let mut duplicate_marker = update.clone();
+        duplicate_marker.logs.push(DigestItem::RuntimeEnvironmentUpdated);
+        assert!(pow_beneficiary_from_digest(&duplicate_marker).is_err());
+        let mut reversed = update;
+        reversed.logs.reverse();
+        assert!(pow_beneficiary_from_digest(&reversed).is_err());
 
         let extra_other = generic::Digest {
             logs: alloc::vec![
@@ -417,7 +456,10 @@ pub type SignedPayload = generic::SignedPayload<RuntimeCall, TxExtension>;
 ///
 /// This can be a tuple of types, each implementing `OnRuntimeUpgrade`.
 #[allow(unused_parens)]
+#[cfg(not(feature = "svy-program-mainnet"))]
 type Migrations = ();
+#[cfg(feature = "svy-program-mainnet")]
+type Migrations = (programs::InitializeContracts,);
 
 /// Executive: handles dispatch to the various modules.
 pub type Executive = frame_executive::Executive<
@@ -1445,10 +1487,92 @@ macro_rules! reward_runtime {
     };
 }
 
-#[cfg(all(feature = "gpu-pow-rewards-dev", not(feature = "native-dead-mainnet-drill")))]
+#[cfg(all(
+    feature = "gpu-pow-rewards-dev",
+    not(feature = "native-dead-mainnet-drill"),
+    not(any(feature = "svy-governance-dev", feature = "svy-multisig-mainnet"))
+))]
 reward_runtime!();
-#[cfg(feature = "native-dead-mainnet-drill")]
+#[cfg(all(
+    feature = "native-dead-mainnet-drill",
+    not(any(feature = "svy-governance-dev", feature = "svy-multisig-mainnet"))
+))]
 reward_runtime!(
     #[runtime::pallet_index(20)]
     pub type Incinerator = crate::native_incinerator_rehearsal::pallet;
+);
+
+#[cfg(all(feature = "svy-governance-dev", feature = "native-dead-mainnet-drill"))]
+compile_error!("Governance and native DEAD rehearsals require separate builds.");
+
+#[cfg(feature = "svy-governance-dev")]
+reward_runtime!(
+    #[runtime::pallet_index(21)]
+    pub type UpgradeGovernance = pallet_upgrade_governance;
+);
+
+#[cfg(all(
+    feature = "svy-multisig-mainnet",
+    any(feature = "svy-governance-dev", feature = "native-dead-mainnet-drill")
+))]
+compile_error!("Official multisig requires a separate rehearsal build.");
+
+#[cfg(all(feature = "svy-multisig-mainnet", not(any(feature = "svy-governance-dev", feature = "svy-vault-mainnet"))))]
+reward_runtime!(
+    #[runtime::pallet_index(22)]
+    pub type Multisig = pallet_multisig;
+    #[runtime::pallet_index(23)]
+    pub type OfficialUpgrade = crate::official_upgrade::pallet;
+    #[runtime::pallet_index(24)]
+    pub type TeamLock = crate::team_lock::pallet;
+);
+
+#[cfg(all(feature = "svy-vault-mainnet", not(any(feature = "svy-governance-dev", feature = "svy-ecosystem-mainnet"))))]
+reward_runtime!(
+    #[runtime::pallet_index(22)]
+    pub type Multisig = pallet_multisig;
+    #[runtime::pallet_index(23)]
+    pub type OfficialUpgrade = crate::official_upgrade::pallet;
+    #[runtime::pallet_index(24)]
+    pub type TeamLock = crate::team_lock::pallet;
+    #[runtime::pallet_index(25)]
+    pub type TeamVault = crate::team_vault::pallet;
+);
+
+#[cfg(all(feature = "svy-ecosystem-mainnet", not(any(feature = "svy-governance-dev", feature = "svy-program-mainnet"))))]
+reward_runtime!(
+    #[runtime::pallet_index(22)]
+    pub type Multisig = pallet_multisig;
+    #[runtime::pallet_index(23)]
+    pub type OfficialUpgrade = crate::official_upgrade::pallet;
+    #[runtime::pallet_index(24)]
+    pub type TeamLock = crate::team_lock::pallet;
+    #[runtime::pallet_index(25)]
+    pub type TeamVault = crate::team_vault::pallet;
+    #[runtime::pallet_index(26)]
+    pub type Assets = pallet_assets;
+    #[runtime::pallet_index(27)]
+    pub type PoolAssets = pallet_assets<Instance1>;
+    #[runtime::pallet_index(28)]
+    pub type AssetConversion = pallet_asset_conversion;
+);
+
+#[cfg(all(feature = "svy-program-mainnet", not(feature = "svy-governance-dev")))]
+reward_runtime!(
+    #[runtime::pallet_index(22)]
+    pub type Multisig = pallet_multisig;
+    #[runtime::pallet_index(23)]
+    pub type OfficialUpgrade = crate::official_upgrade::pallet;
+    #[runtime::pallet_index(24)]
+    pub type TeamLock = crate::team_lock::pallet;
+    #[runtime::pallet_index(25)]
+    pub type TeamVault = crate::team_vault::pallet;
+    #[runtime::pallet_index(26)]
+    pub type Assets = pallet_assets;
+    #[runtime::pallet_index(27)]
+    pub type PoolAssets = pallet_assets<Instance1>;
+    #[runtime::pallet_index(28)]
+    pub type AssetConversion = pallet_asset_conversion;
+    #[runtime::pallet_index(29)]
+    pub type Contracts = pallet_contracts;
 );

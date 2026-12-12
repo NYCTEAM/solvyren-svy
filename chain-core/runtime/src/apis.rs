@@ -46,7 +46,49 @@ use super::{
     RuntimeCall, RuntimeGenesisConfig, SessionKeys, System, Timestamp, TransactionPayment, VERSION,
 };
 
+#[cfg(feature = "svy-program-mainnet")]
+use crate::{BlockNumber, Contracts, Hash, RuntimeEvent};
+#[cfg(feature = "svy-program-mainnet")]
+use pallet_contracts::{Code, CollectEvents, DebugInfo, Determinism};
+#[cfg(feature = "svy-program-mainnet")]
+type ProgramEvent = frame_system::EventRecord<RuntimeEvent, Hash>;
+#[cfg(feature = "svy-ecosystem-mainnet")]
+use crate::{ecosystem::AssetKind, AssetConversion};
+
 impl_runtime_apis! {
+    #[cfg(feature = "svy-ecosystem-mainnet")]
+    impl pallet_asset_conversion::AssetConversionApi<Block, Balance, AssetKind> for Runtime {
+        fn quote_price_tokens_for_exact_tokens(asset1: AssetKind, asset2: AssetKind, amount: Balance, include_fee: bool) -> Option<Balance> {
+            AssetConversion::quote_price_tokens_for_exact_tokens(asset1, asset2, amount, include_fee)
+        }
+        fn quote_price_exact_tokens_for_tokens(asset1: AssetKind, asset2: AssetKind, amount: Balance, include_fee: bool) -> Option<Balance> {
+            AssetConversion::quote_price_exact_tokens_for_tokens(asset1, asset2, amount, include_fee)
+        }
+        fn get_reserves(asset1: AssetKind, asset2: AssetKind) -> Option<(Balance, Balance)> {
+            AssetConversion::get_reserves(asset1, asset2).ok()
+        }
+    }
+
+    #[cfg(feature = "svy-program-mainnet")]
+    impl pallet_contracts::ContractsApi<Block, AccountId, Balance, BlockNumber, Hash, ProgramEvent> for Runtime {
+        fn call(origin: AccountId, dest: AccountId, value: Balance, gas_limit: Option<Weight>, storage_deposit_limit: Option<Balance>, data: Vec<u8>) -> pallet_contracts::ContractExecResult<Balance, ProgramEvent> {
+            let max = crate::configs::RuntimeBlockWeights::get().max_block;
+            Contracts::bare_call(origin, dest, value, gas_limit.unwrap_or(max).min(max), storage_deposit_limit,
+                data, DebugInfo::Skip, CollectEvents::Skip, Determinism::Enforced)
+        }
+        fn instantiate(origin: AccountId, value: Balance, gas_limit: Option<Weight>, storage_deposit_limit: Option<Balance>, code: Code<Hash>, data: Vec<u8>, salt: Vec<u8>) -> pallet_contracts::ContractInstantiateResult<AccountId, Balance, ProgramEvent> {
+            let max = crate::configs::RuntimeBlockWeights::get().max_block;
+            Contracts::bare_instantiate(origin, value, gas_limit.unwrap_or(max).min(max), storage_deposit_limit, code,
+                data, salt, DebugInfo::Skip, CollectEvents::Skip)
+        }
+        fn upload_code(origin: AccountId, code: Vec<u8>, storage_deposit_limit: Option<Balance>, determinism: Determinism) -> pallet_contracts::CodeUploadResult<Hash, Balance> {
+            Contracts::bare_upload_code(origin, code, storage_deposit_limit, determinism)
+        }
+        fn get_storage(address: AccountId, key: Vec<u8>) -> pallet_contracts::GetStorageResult {
+            Contracts::get_storage(address, key)
+        }
+    }
+
     impl sp_api::Core<Block> for Runtime {
         fn version() -> RuntimeVersion {
             VERSION

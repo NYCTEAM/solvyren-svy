@@ -6,7 +6,7 @@ use sc_client_api::{Backend, BlockBackend};
 #[cfg(not(feature = "gpu-pow-v2"))]
 use sc_consensus_aura::{BuildVerifierParams, SlotProportion, StartAuraParams};
 use sc_consensus_grandpa::SharedVoterState;
-use sc_service::{error::Error as ServiceError, Configuration, TaskManager, WarpSyncConfig};
+use sc_service::{error::Error as ServiceError, Configuration, TaskManager};
 use sc_telemetry::{Telemetry, TelemetryWorker};
 use sc_transaction_pool_api::OffchainTransactionPoolFactory;
 #[cfg(not(feature = "gpu-pow-v2"))]
@@ -365,7 +365,11 @@ pub fn new_partial(config: &Configuration) -> Result<Service, ServiceError> {
             select_chain.clone(),
             inherent,
         );
-        let verifier = crate::active_pow_consensus::StrictPowVerifier::new(algorithm);
+        let verifier = crate::active_pow_consensus::StrictPowVerifier::new(algorithm)
+            .with_warp_client(client.clone());
+        let pow_import = crate::mainnet_warp::Import {
+            pow: pow_import, grandpa: grandpa_block_import.clone(), client: client.clone(),
+        };
         sc_consensus::import_queue::BasicQueue::new(
             verifier,
             Box::new(pow_import),
@@ -517,12 +521,23 @@ pub fn new_full<
         );
     net_config.add_notification_protocol(grandpa_protocol_config);
 
-    let warp_sync = Arc::new(sc_consensus_grandpa::warp_proof::NetworkProvider::new(
-        backend.clone(),
-        grandpa_link.shared_authority_set().clone(),
-        Vec::default(),
-    ));
-
+    let proof_protocol = "/678107bc4d21a4e7f9b12ee817af0c93f074cf04fbd7ee716976af42ca92f4c8/svy-finality/1";
+    let (tx_pq, rx_pq) = async_channel::bounded::<sc_network::request_responses::IncomingRequest>(64);
+    if !config.role.is_authority() {
+        net_config.add_request_response_protocol(N::request_response_config(
+            proof_protocol.into(), Vec::new(), 32, 6632, std::time::Duration::from_secs(4), Some(tx_pq)
+        ));
+    }
+    let warp_sync_config = crate::mainnet_warp::registered_anchor()
+        .map_err(|error| ServiceError::Other(error.to_string()))?
+        .map(|anchor| {
+            let inner = sc_consensus_grandpa::warp_proof::NetworkProvider::new(
+                backend.clone(), grandpa_link.shared_authority_set().clone(), Vec::default(),
+            );
+            sc_service::WarpSyncConfig::WithProvider(Arc::new(crate::mainnet_warp::Provider {
+                inner, client: client.clone(), anchor,
+            }))
+        });
     // Copy the SAME BasicQueue ingress before build_network takes the queue.
     #[cfg(all(feature = "gpu-pow-matrix-block-rewards-dev", not(feature = "mainnet-release")))]
     let mx10_import_queue = Arc::new(std::sync::Mutex::new(
@@ -538,11 +553,50 @@ pub fn new_full<
             spawn_handle: task_manager.spawn_handle(),
             import_queue,
             block_announce_validator_builder: None,
-            warp_sync_config: Some(WarpSyncConfig::WithProvider(warp_sync)),
+            warp_sync_config,
             block_relay: None,
             metrics,
         })?;
 
+    if !config.role.is_authority() {
+        let db=client.clone();
+        task_manager.spawn_handle().spawn("svy-paired-serve", None, async move {
+            use sc_client_api::AuxStore;
+            use sc_network::request_responses::OutgoingResponse;
+            while let Ok(req)=rx_pq.recv().await {
+                if req.payload.len()!=32 { continue; }
+                let key=[b"svy:pq:finality:v1:".as_slice(),req.payload.as_slice()].concat();
+                let result=db.get_aux(&key).ok().flatten().filter(|v| v.len()==6632).ok_or(());
+                let _=req.pending_response.send(OutgoingResponse {
+                    result,reputation_changes:Vec::new(),sent_feedback:None
+                });
+            }
+        });
+        if let Ok(sources)=std::env::var("SVY_P2P_PROOF_PEERS") {
+            let net=network.clone();
+            let sync=sync_service.clone();
+            task_manager.spawn_handle().spawn("svy-paired-pull", None, async move {
+                use sc_network::{NetworkRequest, IfDisconnected};
+                use futures::StreamExt;
+                loop {
+                    futures_timer::Delay::new(std::time::Duration::from_millis(300)).await;
+                    let Some(hash)=sc_consensus_grandpa::next_svy_request() else { continue };
+                    let Ok(peers)=sync.peers_info().await else { break };
+                    let requests = peers.into_iter().filter(|(peer,_)|
+                        sources.split(',').any(|id| id==peer.to_string())).take(8).map(|(peer,_)|{
+                        let n=net.clone();
+                        async move {
+                            if let Ok((data,_))=n.request(peer,proof_protocol.into(),hash.to_vec(),None,
+                                IfDisconnected::ImmediateError).await {
+                                sc_consensus_grandpa::cache_svy_reply(hash,data);
+                            }
+                        }
+                    });
+                    futures::stream::iter(requests).buffer_unordered(4).collect::<Vec<_>>().await;
+                }
+            });
+        }
+    }
     if config.offchain_worker.enabled {
         let offchain_workers =
             sc_offchain::OffchainWorkers::new(sc_offchain::OffchainWorkerOptions {
@@ -992,6 +1046,17 @@ pub fn new_full<
             protocol_name: grandpa_protocol_name,
         };
 
+        // Catch-up rounds can repeat a previously finalized target.
+        // Only its original commit is guaranteed to have both endorsements.
+        if grandpa_config.keystore.is_none()
+            && std::env::var_os("SVY_PQ_WARP_REGISTRY_ANCHOR").is_some()
+        {
+            let observer = sc_consensus_grandpa::run_grandpa_observer::<FullBackend, Block, _, _, _, _>(
+                grandpa_config, grandpa_link, network, Arc::new(sync_service),
+                grandpa_notification_service,
+            )?;
+            task_manager.spawn_essential_handle().spawn_blocking("grandpa-observer", None, observer);
+        } else {
         // start the full GRANDPA voter
         // NOTE: non-authorities could run the GRANDPA observer protocol, but at
         // this point the full voter should provide better guarantees of block
@@ -1024,6 +1089,7 @@ pub fn new_full<
             None,
             sc_consensus_grandpa::run_grandpa_voter(grandpa_config)?,
         );
+        }
     }
 
     Ok(task_manager)

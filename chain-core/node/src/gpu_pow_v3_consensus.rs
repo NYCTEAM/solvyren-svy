@@ -19,20 +19,10 @@ use sp_runtime::{generic::BlockId, traits::Header as HeaderT, DigestItem};
 use std::{future::Future, pin::Pin, sync::Arc};
 
 const POW_ENGINE_ID: [u8; 4] = *b"pow_";
-const POW_SEALED_DIGEST_ITEMS: usize = eagle_runtime::POW_UNSEALED_DIGEST_ITEMS + 1;
-
 fn validate_sealed_pow_digest(logs: &[DigestItem]) -> Result<(), String> {
-    if logs.len() != POW_SEALED_DIGEST_ITEMS {
-        return Err("gpu-pow-v3 requires exactly one beneficiary and one final seal".into());
-    }
-    match &logs[0] {
-        DigestItem::PreRuntime(id, bytes) if *id == POW_ENGINE_ID => {
-            eagle_runtime::PowBeneficiaryV1::decode_payload(bytes).map_err(str::to_owned)?;
-        }
-        _ => return Err("gpu-pow-v3 requires the beneficiary as the only pre-seal digest".into()),
-    }
-    match &logs[1] {
-        DigestItem::Seal(id, bytes) if *id == POW_ENGINE_ID => {
+    match logs.split_last() {
+        Some((DigestItem::Seal(id, bytes), unsealed)) if *id == POW_ENGINE_ID => {
+            eagle_runtime::pow_beneficiary_from_logs(unsealed).map_err(str::to_owned)?;
             gpu_pow_v3::Seal::decode_fixed(bytes)
                 .map_err(|_| "gpu-pow-v3 requires one exact 41-byte V3 seal".to_owned())?;
             Ok(())

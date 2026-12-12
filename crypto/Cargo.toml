@@ -1,0 +1,23 @@
+[package]
+name = "svy-post-quantum-candidate"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[workspace]
+
+[features]
+validator-signer = []
+
+[dependencies]
+ed25519-dalek = { version = "=2.1.1", default-features = false }
+ml-dsa = { version = "=0.1.3", default-features = false }
+schnorrkel = { version = "=0.11.4", default-features = false }
+
+[dev-dependencies]
+schnorrkel = { version = "=0.11.4", default-features = false, features = ["getrandom"] }
+
+[[example]]
+name = "serve_incumbent_votes"
+required-features = ["validator-signer"]

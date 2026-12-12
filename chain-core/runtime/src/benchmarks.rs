@@ -33,7 +33,7 @@ frame_benchmarking::define_benchmarks!(
     [pallet_sudo, Sudo]
 );
 
-#[cfg(feature = "gpu-pow-rewards-dev")]
+#[cfg(all(feature = "gpu-pow-rewards-dev",not(feature="svy-multisig-mainnet")))]
 frame_benchmarking::define_benchmarks!(
     [frame_benchmarking, BaselineBench::<Runtime>]
     [frame_system, SystemBench::<Runtime>]
@@ -43,3 +43,5 @@ frame_benchmarking::define_benchmarks!(
     [pallet_transaction_payment, TransactionPayment]
     [pallet_pow_rewards, PowRewards]
 );
+#[cfg(feature="svy-multisig-mainnet")]
+frame_benchmarking::define_benchmarks!([team_lock, TeamLock]);
