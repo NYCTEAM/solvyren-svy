@@ -2,6 +2,22 @@
 
 [Official website](https://solvyren.com/) · [Whitepaper](https://solvyren.com/whitepaper) · [Mainnet explorer](https://scan.solvyren.com/explorer) · [Run a full node](https://solvyren.com/node)
 
+## V12 • Start here
+
+| I want to | Guide |
+|---|---|
+| Run a Linux observer | [V12 RC2 binary, checksum and restart instructions](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-node-v12-rc2) |
+| Compile and review the updated V12 node | [Source and Linux quickstart](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212) |
+| Develop an independent pool | [SMW/1, client examples and accounting](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212/pool) · [Download preview kits and SHA-256 checksums](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-v12-source-20261212) |
+| Connect miners to the official pool | [Connection guide](docs/pool-listing.md) |
+
+For V12 use the linked release tag. The default branch below preserves older build inputs. The follower verifies finality and cannot serve as a pool authoring backend. Independent block production and payouts still need operator integration and end-to-end testing.
+
+V12 节点源码、Linux 启动步骤、独立矿池开发包和校验值见上表。跟随节点供同步验签使用。独立矿池仍需接入出块后端并验证付款。下方是旧版资料。
+
+<details>
+<summary>Historical node release and build instructions</summary>
+
 ## Full-node release: mainnet-retarget-24121
 
 The difficulty retarget activated at block 24,121 and mainnet is past that height.
@@ -115,6 +131,8 @@ To stage artifacts locally with path remapping and a binary content audit,
 run `node scripts/build-mainnet-release.mjs`.
 
 The node executes the pinned genesis Wasm from the raw specification and follows runtime code in chain state. SKIP_WASM_BUILD skips auxiliary SDK Wasm builds. Use full synchronization so the node executes and verifies historical blocks. The default role is a non-voting full node. Source-level regression tests and historical consensus rules are kept for verification of existing blocks. Licensing follows the crate manifests and source notices, including the vendored Substrate consensus crate.
+
+</details>
 
 ## GPU mining
 
