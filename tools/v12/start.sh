@@ -2,7 +2,7 @@
 # Non-authority V12 follower. Default transport is native P2P only.
 set -euo pipefail
 umask 077
-base=$(realpath -m "${1:-$HOME/.local/share/svy-v12-source-preview}")
+base=$(realpath -m "${1:-$HOME/.local/share/svy-v12-source-r2}")
 cd "$(dirname "$0")"
 sha256sum --check SHA256SUMS
 [[ -x ../../target/release/solvyren-node ]] || { echo "Build solvyren-node first" >&2; exit 1; }
@@ -15,7 +15,7 @@ mode=warp
 if [[ -s "$base/chains/solvyren-svy/db/full/CURRENT" && -s "$SVY_P2P_SNAPSHOT_CACHE" ]]; then
     mode=full
 fi
-args=(../../target/release/solvyren-node --chain ../../network/mainnet.raw.json --base-path "$base" --sync "$mode" --database rocksdb --rpc-methods Safe --no-telemetry --no-prometheus --no-mdns --listen-addr /ip4/127.0.0.1/tcp/36504 --rpc-port 19904)
+args=(../../target/release/solvyren-node --chain ../../network/mainnet.raw.json --base-path "$base" --sync "$mode" --database rocksdb --state-pruning 65536 --rpc-methods Safe --no-telemetry --no-prometheus --no-mdns --listen-addr /ip4/127.0.0.1/tcp/36504 --rpc-port 19904)
 mapfile -t peers <proof-peers.txt
 if [[ -n "${SVY_EXTRA_PROOF_NODE:-}" ]]; then peers+=("$SVY_EXTRA_PROOF_NODE"); fi
 ids=()
