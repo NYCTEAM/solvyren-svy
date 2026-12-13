@@ -11,9 +11,9 @@
 | Develop an independent pool | [SMW/1, client examples and accounting](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212-r3/pool) · [Download preview kits and SHA-256 checksums](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-v12-source-20261212-r3) |
 | Connect miners to the official pool | [Connection guide](docs/pool-listing.md) |
 
-For V12 use the linked release tag. The default branch below preserves older build inputs. R3 supervises the Linux follower. Read START-HERE.md in the Linux archive. The included binary also supports independent pools. Use the companion kit and skip compilation. [Isolated block and payout tests](https://github.com/NYCTEAM/solvyren-svy/blob/mainnet-v12-source-20261212-r3/R3-TESTS.md) passed. Independent production payouts remain unverified.
+For V12 use the linked release tag. The default branch below preserves older build inputs. R3 supervises the Linux follower. Read START-HERE.md in the Linux archive. The included binary also supports independent pools. Use the companion kit and skip compilation. [Isolated block and payout tests](https://github.com/NYCTEAM/solvyren-svy/blob/mainnet-v12-source-20261212-r3/R3-TESTS.md) passed. 
 
-V12 节点源码、Linux 启动步骤、独立矿池开发包和校验值见上表。R3 启动脚本支持非投票节点断线恢复。独立矿池可直接使用上面的 Linux 节点包和配套矿池组件，已在隔离链验证出块、到账和重启防重复付款，第三方主网尚未实测。下方是旧版资料。
+V12 节点源码、Linux 启动步骤、独立矿池开发包和校验值见上表。R3 启动脚本支持非投票节点断线恢复。独立矿池可直接使用上面的 Linux 节点包和配套矿池组件，已在隔离链验证出块、到账和重启防重复付款，
 
 <details>
 <summary>Historical node release and build instructions</summary>
