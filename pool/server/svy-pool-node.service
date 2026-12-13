@@ -9,7 +9,7 @@ SupplementaryGroups=svypool
 UMask=0027
 EnvironmentFile=/etc/svy-pool/node.env
 Environment=SVY_POOL_JOB_DIR=/run/svy-pool
-ExecStart=/opt/svy-pool/eagle-node --chain /etc/svy-pool/mainnet.raw.json --base-path /var/lib/svy-pool-node --state-pruning archive --blocks-pruning archive --rpc-port 9954 --rpc-methods Safe
+ExecStart=/bin/bash /opt/svy-v12/tools/v12/start.sh /var/lib/svy-pool-node
 StateDirectory=svy-pool-node
 Restart=on-failure
 RestartSec=8

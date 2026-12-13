@@ -1,24 +1,23 @@
-# Independent pool development kit
+# Independent SMW/1 pool • R3 development preview
 
-**Preview only.** This directory contains the SMW/1 edge, client examples, SQLite ledger and accounting reference from [the earlier pool branch](https://github.com/NYCTEAM/solvyren-svy/tree/94f7706c3eb467bb57e1cba030e7016827d8e18c/pool). The old eagle-node authoring feature is unavailable in the V12 follower. Treat the included service files as historical examples. Do not install them on a live host.
-
-From this directory with Node.js 24 run:
+Use the **full R3 source** for the node. The pool-only archive contains the edge, verifier and settlement reference. Follow the [Linux prerequisites](../README.md), then build from the repository root.
 
 ```sh
+SKIP_WASM_BUILD=1 cargo build --release --locked --no-default-features -p solvyren-node --features svy-independent-pool --bin solvyren-node
+cd pool
 npm ci --ignore-scripts
 node --test server/ledger.test.mjs
 ```
 
-Read [SMW/1](smw-protocol.md) and [example parameters](server/config.example.json). Use separate TLS credentials, data directories, reward and fee addresses. Keep node RPC local. Use a dedicated test network before accepting miners.
+- Install the full tree including the built binary under /opt/svy-v12 and the pool directory with dependencies under /opt/svy-pool. Use a dedicated non-voting svynode account with supplementary group svypool. Provision the setgid job directory using server/tmpfiles.conf before launch.
+- In /etc/svy-pool/node.env set SVY_POOL_REWARD_ADDRESS to the public SVY address matching rewardWallet. The node unit sets SVY_POOL_JOB_DIR=/run/svy-pool. Keep all signing keys out of this file and node. Use a separate host or network namespace to avoid port conflicts.
+- Run python3 tools/v12/status.py --pool from the repository root. Check local RPC 9954, advancing finality and current job.json. The observer-only build cannot produce jobs. The node validates the winning seal against its current template before import.
+- Use your own TLS endpoint and archive RPC with full history from startHeight. A fresh warp observer may lack historical events. Read [protocol](smw-protocol.md) and [configuration](server/config.example.json). Reconcile transfers before any retry. The node launcher does not start a payout signer.
+- [Isolation test and limitations](../R3-TESTS.md). Test with your own infrastructure before accepting miners.
 
-- Connect an authoring backend and check template changes, accepted shares, stale jobs and block submission.
-- Match the finalized block beneficiary against your reward address. Reconcile shares, fee rounding, balances and transfers against chain events.
-- Test restarts during finality delays and pending transfers. Reconcile unknown outcomes before retrying. Verify each payable amount reaches the correct wallet once.
-- Independent V12 block production and live payouts remain unverified. The allocator test covers accounting only.
+# 第三方独立矿池开发预览
 
-# 第三方独立 SMW 矿池（开发预览）
-
-运营者提供自己的域名、TLS 证书、独立节点、区块奖励钱包和费率。矿机管理平台要接入官方统一矿池 `tls://pool.solvyren.com:18444`，请看[官方池指南](../docs/pool-listing.md)。协议和字段见 [SMW/1 矿工连接](smw-protocol.md)。主网独立出块和独立钱包自动到账的端到端验收尚未完成。本分支供隔离联调，当前公开的节点二进制不能直接用作独立池出块节点。
+按上方命令编译专用节点，完整源码和编译产物放在 /opt/svy-v12，矿池目录及依赖放在 /opt/svy-pool。使用单独账户 svynode，加入 svypool 附加组。在 /etc/svy-pool/node.env 设置与 rewardWallet 一致的公开地址 SVY_POOL_REWARD_ADDRESS。禁止在节点配置中放入私钥。主网真实独立矿池付款尚未验证。接入官方矿池请看[官方池指南](../docs/pool-listing.md)。
 
 ## 费率和区块归属
 
@@ -28,7 +27,7 @@ Read [SMW/1](smw-protocol.md) and [example parameters](server/config.example.jso
 
 ## V12 兼容范围
 
-旧版独立出块参数不适用于 V12 跟随节点。以下历史联调说明仅供阅读，请勿直接安装服务。正式开放前须接入出块后端，实测区块确认、重启对账、付款到账和防重发。
+使用下文配置前，请先按上方 R3 步骤单独编译矿池节点。
 
 ## Linux 环境
 

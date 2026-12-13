@@ -16,12 +16,12 @@ Use a clean checkout and an unprivileged account. Install Rust 1.89.0 with rustu
 ```bash
 sudo apt-get install build-essential cmake clang libclang-dev pkg-config libssl-dev protobuf-compiler
 rustup toolchain install 1.89.0 --profile minimal
-git clone --depth 1 --branch mainnet-v12-source-20261212-r2 https://github.com/NYCTEAM/solvyren-svy.git
+git clone --depth 1 --branch mainnet-v12-source-20261212-r3 https://github.com/NYCTEAM/solvyren-svy.git
 cd solvyren-svy
 rustup override set 1.89.0
 cargo test --locked --manifest-path crypto/Cargo.toml --all-features
 SKIP_WASM_BUILD=1 cargo build --release --locked --no-default-features -p solvyren-node --features mainnet-release --bin solvyren-node
-bash tools/v12/start.sh "$HOME/.local/share/svy-v12-source-r2"
+bash tools/v12/start.sh "$HOME/.local/share/svy-v12-source-r3"
 ```
 
 The launcher uses the pinned mainnet specification, a registration anchor and a dedicated proof peer. It binds locally on TCP 36504 and RPC 19904. Use a fresh path separate from any production database. Do not run RC2 on the same ports. Peer availability can delay finality. An additional compatible peer can be supplied as a full multiaddress in `SVY_EXTRA_PROOF_NODE`. Keep proof verification enabled.
@@ -44,6 +44,14 @@ The node executes the runtime from chain state. This checkout supplies native fo
 
 ## 中文速查
 
-只想同步主网可下载上方 Linux RC2 附件。自行编译请按上面的命令使用独立空目录，启动后重复运行 status.py，核对创世哈希和最终确认高度，重启后再复核。若只有最新高度增加，不能判定结算已恢复。当前源码供非验证者节点测试。独立矿池示例可用于协议和分账开发，仍需对接出块、核对到账和防重复付款。已有矿工无需更换地址或提交私钥。
+只想同步主网可下载上方 Linux RC2 附件。自行编译请按上面的命令使用独立空目录，启动后重复运行 status.py，核对创世哈希和最终确认高度，重启后再复核。若只有最新高度增加，不能判定结算已恢复。当前源码供非验证者节点测试。独立矿池需单独编译，详见 pool 目录中的测试说明。已有矿工无需更换地址或提交私钥。
 
 R2 增加状态保留窗口。旧目录若已报 State already discarded，请保留原数据并使用全新目录同步，增大窗口无法找回已清理的状态。请预留磁盘空间。
+
+## R3 recovery
+
+Run the launcher in the foreground or under your service manager with Python 3.9+. It polls every five seconds. Short interruptions allow normal peer recovery. With zero peers for 60 seconds and no progress for 45 seconds, the supervisor restarts its own child on the same database. Other triggers include RPC failure for 150 seconds and both heights stalling for five minutes. Retries back off to five minutes. Check configuration on early startup failure. Manual stop exits the supervisor. A chain-wide finality stall while best height advances requires investigation.
+
+[Recovery evidence and independent pool test](R3-TESTS.md) · [Dedicated pool build](pool/README.md)
+
+使用 R3 启动脚本才有自动恢复功能。短暂断线先自动重连，持续断线且高度停滞会自动重启本脚本启动的节点，保留原数据库。若仍在出块但全网最终确认停滞，请检查验证者和证明传输。

@@ -742,8 +742,25 @@ pub fn new_full<
             .spawn_blocking("aura", Some("block-authoring"), aura);
     }
 
+    #[cfg(feature = "svy-independent-pool")]
+    let pool_job = match (std::env::var("SVY_POOL_REWARD_ADDRESS"), std::env::var_os("SVY_POOL_JOB_DIR")) {
+        (Err(std::env::VarError::NotPresent), None) => None,
+        (Ok(address), Some(dir)) if !role.is_authority() && !gpu_pow_author => {
+            let directory = std::path::PathBuf::from(dir);
+            if !directory.is_absolute() || !directory.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+                return Err(ServiceError::Other("Expected a private absolute pool job directory".into()));
+            }
+            let id = crate::svy_address::decode(&address).map_err(ServiceError::Other)?;
+            Some((directory, eagle_runtime::PowBeneficiaryV1::new(id).encode_payload()))
+        }
+        _ => return Err(ServiceError::Other("Pool jobs require a non-voting node, job directory and SVY reward address".into())),
+    };
+    #[cfg(feature = "svy-independent-pool")]
+    let beneficiary = pool_job.as_ref().map(|(_, b)| b.clone());
     #[cfg(all(feature = "gpu-pow-v2", not(feature = "mainnet-release")))]
-    if let Some(beneficiary) = pow_authoring.as_ref().map(|(_, _, b)| b.clone()).or(cpu_beneficiary) {
+    let beneficiary = pow_authoring.as_ref().map(|(_, _, b)| b.clone()).or(cpu_beneficiary);
+    #[cfg(all(feature = "gpu-pow-v2", any(feature = "svy-independent-pool", not(feature = "mainnet-release"))))]
+    if let Some(beneficiary) = beneficiary {
         let genesis = client
             .block_hash(0)
             .map_err(|error| ServiceError::Other(format!("cannot read PoW genesis: {error}")))?
@@ -795,6 +812,57 @@ pub fn new_full<
             mining_worker,
         );
 
+        #[cfg(feature = "svy-independent-pool")]
+        {
+            use sp_blockchain::HeaderBackend;
+            let directory = pool_job.expect("configured above").0;
+            let author = client.clone();
+            let work = async move {
+                let mut exported = None;
+                loop {
+                    futures_timer::Delay::new(Duration::from_millis(75)).await;
+                    let Some((version, meta)) = mining_handle.snapshot() else { continue };
+                    let head = author.info();
+                    if head.best_hash != meta.best_hash || !crate::smw_activation::active(
+                        crate::smw_activation::scheduled(genesis), u64::from(head.best_number)) { continue; }
+                    let Ok(target) = crate::gpu_pow_consensus::target_for_difficulty(meta.difficulty) else { continue };
+                    if exported != Some(meta.pre_hash) {
+                        let job = serde_json::json!({
+                            "genesis":format!("{genesis:?}"), "height":head.best_number + 1,
+                            "parentHash":format!("{:?}",meta.best_hash), "preHash":format!("{:?}",meta.pre_hash),
+                            "workAlgorithm":crate::chain_spec::MX10_WORK_ALGORITHM,
+                            "chainTarget":format!("{:?}",sp_core::H256::from(target)),
+                        });
+                        let temp = directory.join("job.json.next");
+                        let result = std::fs::OpenOptions::new().create_new(true).write(true).open(&temp)
+                            .and_then(|mut f| std::io::Write::write_all(&mut f, job.to_string().as_bytes()))
+                            .and_then(|_| std::fs::rename(&temp, directory.join("job.json")));
+                        if let Err(e) = result {
+                            eprintln!("Pool job write failed: {e}");
+                            let _ = std::fs::remove_file(&temp);
+                            futures_timer::Delay::new(Duration::from_secs(1)).await;
+                            continue;
+                        }
+                        exported = Some(meta.pre_hash);
+                    }
+                    let seal = directory.join("seal.bin");
+                    let Ok(stat) = seal.symlink_metadata() else { continue };
+                    if !stat.is_file() || stat.len() != 105 {
+                        let _ = std::fs::remove_file(&seal);
+                        continue;
+                    }
+                    let proof = std::fs::read(&seal);
+                    let _ = std::fs::remove_file(&seal);
+                    let Ok(proof) = proof else { continue };
+                    if crate::smw_activation::verify(genesis, meta.pre_hash, &proof, target) {
+                        let result = mining_handle.submit_at_detailed(version, proof).await;
+                        eprintln!("Pool submission height={} result={result:?}",head.best_number + 1);
+                    }
+                }
+            };
+            task_manager.spawn_essential_handle().spawn_blocking("independent-pool", Some("block-authoring"), work);
+        }
+        #[cfg(not(feature = "mainnet-release"))]
         if let Some((authoring_budget, runner, _)) = pow_authoring {
         let supervisor = async move {
             let mut last_success_parent = None;
