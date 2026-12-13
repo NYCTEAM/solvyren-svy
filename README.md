@@ -6,14 +6,14 @@
 
 | I want to | Guide |
 |---|---|
-| Run a Linux observer | [Historical RC2 observer download (prefer R2 source for long catch-up)](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-node-v12-rc2) |
-| Compile and review the updated V12 node | [Source and Linux quickstart](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212-r2) |
-| Develop an independent pool | [SMW/1, client examples and accounting](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212-r2/pool) · [Download preview kits and SHA-256 checksums](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-v12-source-20261212-r2) |
+| Run a Linux observer | [Historical RC2 observer download (prefer R3 source for long catch-up)](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-node-v12-rc2) |
+| Compile and review the updated V12 node | [Source and Linux quickstart](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212-r3) |
+| Develop an independent pool | [SMW/1, client examples and accounting](https://github.com/NYCTEAM/solvyren-svy/tree/mainnet-v12-source-20261212-r3/pool) · [Download preview kits and SHA-256 checksums](https://github.com/NYCTEAM/solvyren-svy/releases/tag/mainnet-v12-source-20261212-r3) |
 | Connect miners to the official pool | [Connection guide](docs/pool-listing.md) |
 
-For V12 use the linked release tag. The default branch below preserves older build inputs. The follower verifies finality and cannot serve as a pool authoring backend. Independent block production and payouts still need operator integration and end-to-end testing.
+For V12 use the linked release tag. The default branch below preserves older build inputs. R3 supervises the Linux follower. Build the separate `svy-independent-pool` feature for authoring. [Isolated block and payout tests](https://github.com/NYCTEAM/solvyren-svy/blob/mainnet-v12-source-20261212-r3/R3-TESTS.md) passed. Independent production payouts remain unverified.
 
-V12 节点源码、Linux 启动步骤、独立矿池开发包和校验值见上表。跟随节点供同步验签使用。独立矿池仍需接入出块后端并验证付款。下方是旧版资料。
+V12 节点源码、Linux 启动步骤、独立矿池开发包和校验值见上表。R3 启动脚本支持非投票节点断线恢复。独立矿池需单独编译，已在隔离链验证出块、到账和重启防重复付款，第三方主网尚未实测。下方是旧版资料。
 
 <details>
 <summary>Historical node release and build instructions</summary>
